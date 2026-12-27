@@ -1,0 +1,143 @@
+#include "/Engine/Public/Platform.ush"
+
+// Real-time implementation of the original forelimb deformation. Positions
+// are local to each wrist in centimetres. All streams stay resident on GPU.
+StructuredBuffer<float4> Motion;
+StructuredBuffer<float4> Skin;
+StructuredBuffer<float4> Roots;
+StructuredBuffer<float4> Loose;
+StructuredBuffer<float4> Posed;
+RWStructuredBuffer<float4> Vertices;
+RWTexture2D<float4> Atlas;
+
+float3 Unit(float3 p)
+{
+    return p * rsqrt(max(dot(p,p), 1.e-20));
+}
+
+float3 Rotate(uint basis, float3 v)
+{
+    return float3(dot(Motion[basis].xyz,v), dot(Motion[basis+1].xyz,v), dot(Motion[basis+2].xyz,v));
+}
+
+void Store(uint vertex, uint basis, float3 localDelta, float3 normal)
+{
+    // The static mesh carries (column,row) in UV2. Save history before
+    // overwriting the current offset so the velocity pass sees the same pose.
+    uint2 xy = uint2(vertex & 1023, (vertex >> 10) * 3);
+    float4 now = float4(Rotate(basis,localDelta),1);
+    float4 old = Atlas[xy];
+    Atlas[xy + uint2(0,1)] = (Motion[125].x > .5 && old.w > .5) ? old : now;
+    Atlas[xy + uint2(0,2)] = float4(Rotate(basis,normal),1);
+    Atlas[xy] = now;
+}
+
+[numthreads(64,1,1)]
+void Deform(uint3 dispatch : SV_DispatchThreadID)
+{
+    uint i = dispatch.x, count = uint(Motion[116].x);
+    if (i >= count*2) return;
+    uint arm = (i>=count) ? 58 : 0;
+    float4 p = Skin[4*i];
+    float4 n = Skin[4*i+1];
+    uint4 indices = uint4(Skin[4*i+2]);
+    float4 weights = Skin[4*i+3];
+    float3 q = 0, normal = 0;
+    uint fifth = indices.w >> 5;
+    indices.w &= 31;
+    [unroll] for (uint j=0; j<5; ++j)
+    {
+        float weight = j==4 ? p.w : weights[min(j,3u)];
+        uint id = j==4 ? fifth : indices[min(j,3u)];
+        if (weight > 0.)
+        {
+            uint b = arm + 3*id;
+            float4 x = Motion[b], y = Motion[b+1], z = Motion[b+2];
+            q += weight * float3(dot(x.xyz,p.xyz)+x.w, dot(y.xyz,p.xyz)+y.w, dot(z.xyz,p.xyz)+z.w);
+            normal += weight * float3(dot(x.xyz,n.xyz),dot(y.xyz,n.xyz),dot(z.xyz,n.xyz));
+        }
+    }
+    uint base = arm+54;
+    // Preserve the tiny residual of the source's world-space weight sum.
+    q += n.w * float3(Motion[base].w,Motion[base+1].w,Motion[base+2].w);
+    Vertices[i] = float4(q,1.);
+    Store(i,base,q-p.xyz,Unit(normal));
+}
+
+[numthreads(64,1,1)]
+void Strands(uint3 dispatch : SV_DispatchThreadID)
+{
+    uint i = dispatch.x;
+    uint4 counts = uint4(Motion[116]); // Skin per arm, hairs per arm, tail, body.
+    uint attached = counts.y*2;
+    if (i>=attached + counts.z + counts.w) return;
+    bool paw = i<attached;
+    bool tail = !paw && i<attached+counts.z;
+    if (!paw && (tail ? Motion[125].y : Motion[125].z)<.5) return;
+    uint points = tail ? 6 : 4;
+    uint base = paw ? ((i>=counts.y) ? 112 : 54) : (tail ? 117 : 121);
+    uint first = counts.x*2 + 8*min(i,attached);
+    float3 pos[6];
+    float radius[6];
+    float3 bind = 0;
+    [unroll] for(uint a=0; a<6; ++a) { pos[a]=0; radius[a]=0; }
+
+    if (paw)
+    {
+        float4 tri=Roots[5*i], w=Roots[5*i+1];
+        uint3 abc=uint3(tri.xyz);
+        float3 A=Posed[abc.x].xyz, B=Posed[abc.y].xyz, C=Posed[abc.z].xyz;
+        float3 edge = B-A, area = cross(C-A,edge);
+        float3 x = edge/(length(edge)+1.e-10);
+        float3 z = area/(length(area)+1.e-8);
+        float3 y = cross(z,x);
+        float3 root = w.x*A+w.y*B+w.z*C;
+        root += w.w*float3(Motion[base].w, Motion[base+1].w, Motion[base+2].w);
+        pos[0]=root;
+        [unroll] for (uint k=1; k<4; ++k)
+        {
+            float3 d=Roots[5*i+k+1].xyz;
+            pos[k]=root+d.x*x+d.y*y+d.z*z;
+        }
+        bind=Skin[4*abc.x].xyz;
+        // Keep the silhouette fine when the animal sniffs or rolls the nut.
+        float r=tri.w*clamp(.53+.05*length(Motion[base+3].xyz-root),.58,1.);
+        radius[0]=r; radius[1]=.95*r; radius[2]=.62*r; radius[3]=.10*r;
+    }
+    else
+    {
+        uint start = tail ? (i-attached)*6 : counts.z*6+(i-attached-counts.z)*4;
+        first += 2*start;
+        [unroll] for (uint k=0; k<6; ++k)
+        {
+            if (k<points)
+            {
+                float4 value=Loose[start+k];
+                pos[k]=value.xyz;
+                radius[k]=value.w;
+            }
+        }
+    }
+
+    float3 oldWidth=0;
+    [unroll] for (uint k=0; k<6; ++k)
+    {
+        if (k<points)
+        {
+            float3 direction=Unit(pos[min(k+1,points-1)]-pos[k==0 ? 0 : k-1]);
+            float3 w=cross(Motion[base+3].xyz-pos[k],direction);
+            if (dot(w,w)<1.e-18)
+                w=cross(abs(direction.z)<.85 ? float3(0,0,1) : float3(0,1,0),direction);
+            w=Unit(w);
+            if (dot(w,oldWidth)<0) w=-w;
+            oldWidth=w;
+            float3 normal = .8*cross(direction,w);
+            float3 halfWidth = w*radius[k];
+            // Corresponds to the static proxy vertices in FCoatGPU::Build.
+            float3 rest = paw ? bind+float3(.014*k,0,0) : pos[k];
+            float3 side = float3(0,.001,0);
+            Store(first+k*2,  base,pos[k]-halfWidth-(rest-side),normal-.6*w);
+            Store(first+k*2+1,base,pos[k]+halfWidth-(rest+side),normal+.6*w);
+        }
+    }
+}

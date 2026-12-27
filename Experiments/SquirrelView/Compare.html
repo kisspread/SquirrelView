@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>松鼠眼中的世界 · 同帧对照</title>
+<style>
+:root{color-scheme:dark;--paper:#edf1e8;--mint:#c3e698;--muted:#adb7b1;--ink:#0a100f}
+*{box-sizing:border-box}body{margin:0;background:var(--ink);color:var(--paper);font:15px "Segoe UI","Microsoft Yahei UI",sans-serif}
+button,input{font:inherit}button{cursor:pointer;color:inherit}button:focus-visible,input:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
+main{width:min(95vw,1440px);margin:auto;padding:22px 0 24px}
+header,.bar,footer,.actions{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font:600 clamp(22px,2vw,29px) "Microsoft Yahei UI",sans-serif;letter-spacing:.04em;margin:0}
+.over{font:600 11px Consolas,monospace;text-transform:uppercase;color:var(--mint);letter-spacing:.2em;margin-bottom:6px}
+.actions{gap:5px;padding:4px;border-radius:24px;background:#1e2926}
+.actions button{background:none;padding:10px 18px;border-radius:24px;border:0;font-weight:600}
+.actions button[aria-pressed=true]{background:var(--mint);color:var(--ink)}
+.stage{margin:18px auto 12px;position:relative;width:min(100%,calc((100svh - 302px)*16/9));min-width:min(760px,100%);aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#17221e;isolation:isolate}
+#pair,.image,video,#overlay,#split{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#pair{--p:50%;touch-action:none}
+.image{object-fit:cover;pointer-events:none}
+#overlay{clip-path:inset(0 calc(100% - var(--p)) 0 0)}
+#split{appearance:none;cursor:ew-resize;opacity:0;z-index:5;touch-action:none}
+#pair:focus-within{outline:2px solid var(--mint);outline-offset:-3px}
+#handle{position:absolute;left:var(--p);top:0;bottom:0;width:2px;background:white;filter:drop-shadow(0 0 4px #0008);pointer-events:none}
+#handle i{display:grid;place-items:center;position:absolute;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;background:white;color:#111a14;font:24px Arial}
+.tag{position:absolute;top:14px;font-size:13px;font-weight:600;color:#fff;background:#07100ddd;border-radius:18px;padding:6px 12px;transition:opacity .1s}
+#origTag{left:14px}#ueTag{right:14px;color:var(--mint)}
+#stage:fullscreen{width:100%;height:auto;max-width:100%;max-height:100%;margin:auto;border-radius:0;display:flex;align-items:center;justify-content:center}
+#stage:fullscreen #pair{position:relative;width:min(100%,177.77778vh);aspect-ratio:16/9;height:auto;inset:auto}
+.bar{justify-content:center;margin:12px auto 16px;gap:18px}
+.bar button{border:1px solid #394b43;background:#15211d;border-radius:50%;width:34px;height:34px;font-size:18px}
+.bar button:hover{border-color:var(--mint)}
+#desc{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;justify-content:center}
+#clock{font:14px Consolas,monospace;color:var(--mint)}
+nav{display:grid;grid-template-columns:repeat(10,1fr);gap:8px}
+nav button{border:1px solid transparent;background:#18211f;padding:0;text-align:left;border-radius:7px;overflow:hidden;opacity:.69}
+nav button:hover,nav button[aria-current=true]{opacity:1}
+nav button[aria-current=true]{border-color:var(--mint);color:var(--mint)}
+nav img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+nav span{display:block;font-size:13px;line-height:28px;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#grasp{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 auto 16px;font-size:14px}
+#grasp input{accent-color:var(--mint);width:min(560px,60vw)}
+footer{margin-top:14px;color:var(--muted);font-size:12px;line-height:1.7}
+a{color:var(--mint);text-underline-offset:4px}
+[hidden]{display:none!important}
+@media(max-width:980px){nav{grid-template-columns:repeat(5,1fr)}.stage{width:100%}main{width:94vw;padding-top:16px}}
+@media(max-width:600px){header,footer{flex-direction:column;align-items:flex-start}.actions button{padding:8px 11px;font-size:13px}.actions{max-width:100%}.bar{gap:6px;justify-content:space-between}.bar button{flex-shrink:0}#desc{gap:4px;flex-direction:column}#clock{font-size:12px}nav{gap:5px}nav span{font-size:11px;padding:0 3px}.tag{top:7px;padding:4px 8px;font-size:11px}#origTag{left:7px}#ueTag{right:7px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><div class="over">Squirrel View  /  30 fps</div><h1>松鼠眼中的世界</h1></div>
+<div class="actions"><button id="compare" aria-pressed="true">同帧对照</button><button id="grip" aria-pressed="false">逐帧看抓握</button><button id="play" aria-pressed="false">播放 UE 成片</button></div>
+</header>
+<div class="stage" id="stage">
+<div id="pair">
+<img class="image" id="ue" alt="UE 5.8 路径追踪">
+<div id="overlay"><img class="image" id="cycles" alt="原始 Cycles 渲染"></div>
+<div class="tag" id="origTag">Cycles</div><div class="tag" id="ueTag">UE 5.8</div>
+<div id="handle"><i>↔</i></div>
+<input id="split" aria-label="左右拖动比较画面" type="range" min="0" max="100" step=".1" value="50">
+</div>
+<video id="movie" controls playsinline preload="metadata" hidden src="../SquirrelView_UE.mp4"></video>
+</div>
+<div class="bar">
+<button id="prev" title="上一镜头" aria-label="上一镜头">‹</button>
+<div id="desc"><strong id="scene"></strong><span id="clock"></span></div>
+<button id="next" title="下一镜头" aria-label="下一镜头">›</button>
+<button id="full" title="全屏" aria-label="切换全屏">⛶</button>
+</div>
+<div id="grasp" hidden><span>拿起</span><input type="range" id="frame" min="568" max="597" value="576" step="1" aria-label="抓握帧号"><span>转动</span></div>
+<nav id="shots" aria-label="镜头"></nav>
+<footer><span>拖动白线查看同一帧。点缩略图切换镜头，播放时可跳转到对应时间。</span><span>原作 Zambrini · MIT　<a href="../SquirrelView_UE.mp4">打开 1080p 影片</a></span></footer>
+</main>
+<script>
+const takes=[[45,"醒来"],[75,"树洞口"],[115,"踏上树枝"],[249,"俯视"],[315,"跃起"],[490,"林地"],[525,"发现橡子"],[600,"捧起橡子"],[682,"鹰掠过头顶"],[838,"归巢"]];
+const $=id=>document.getElementById(id);
+let current=7,playing=false,gripping=false;
+function mark(i){
+ current=i;
+ const [frame,title]=takes[i];
+ $("scene").textContent=title;
+ $("clock").textContent=(frame/30).toFixed(2)+" s  /  "+String(frame).padStart(4,"0")+" f";
+ document.querySelectorAll("nav button").forEach((el,k)=>el.setAttribute("aria-current",String(i===k)));
+}
+function select(i){
+ if(gripping)leaveGrip();
+ i=(i+takes.length)%takes.length;
+ mark(i);
+ const frame=takes[i][0];
+ if(playing){$("movie").currentTime=frame/30;return;}
+ $("ue").src="ue"+frame+".jpg";$("cycles").src="cycles"+frame+".jpg";
+}
+for(const [index,[frame,title]] of takes.entries()){
+ const shot=document.createElement("button"), im=new Image(), caption=document.createElement("span");
+ im.src="thumb"+frame+".jpg";im.alt="";caption.textContent=title;
+ shot.append(im,caption);shot.onclick=()=>select(index);$("shots").append(shot);
+}
+$("split").oninput=()=>{
+ let value=Number($("split").value);
+ $("pair").style.setProperty("--p",value+"%");
+ $("origTag").style.opacity=value>19?'1':'0';
+ $("ueTag").style.opacity=value<81?'1':'0';
+};
+$("split").oninput();
+function drag(evt){
+ const rect=$("pair").getBoundingClientRect();
+ $("split").value=100*(evt.clientX-rect.left)/rect.width;
+ $("split").oninput();
+}
+$("split").onpointerdown=e=>{
+ e.preventDefault();
+ $("split").focus({preventScroll:true});
+ $("split").setPointerCapture(e.pointerId);
+ drag(e);
+};
+$("split").onpointermove=e=>{if($("split").hasPointerCapture(e.pointerId))drag(e);};
+function leaveGrip(){
+ gripping=false;$("grip").setAttribute("aria-pressed","false");$("grasp").hidden=true;
+ $("compare").setAttribute("aria-pressed","true");
+}
+function gripFrame(step=0){
+ const f=$("frame");
+ f.value=Number(f.value)+step;
+ $("ue").src="ue"+f.value+".jpg";$("cycles").src="cycles"+f.value+".jpg";
+ $("scene").textContent="抓握";
+ $("clock").textContent=(Number(f.value)/30).toFixed(2)+" s  /  "+String(f.value).padStart(4,"0")+" f";
+}
+$("frame").oninput=()=>gripFrame();
+$("grip").onclick=()=>{
+ playing=false;gripping=true;$("movie").pause();$("movie").hidden=true;$("pair").hidden=false;
+ $("grip").setAttribute("aria-pressed","true");$("grasp").hidden=false;
+ $("compare").setAttribute("aria-pressed","false");$("play").setAttribute("aria-pressed","false");
+ document.querySelectorAll("nav button").forEach(el=>el.setAttribute("aria-current","false"));
+ gripFrame();
+};
+$("play").onclick=()=>{
+ leaveGrip();
+ if(playing){$("movie").play();return;}
+ playing=true;$("compare").setAttribute("aria-pressed","false");$("play").setAttribute("aria-pressed","true");
+ $("movie").hidden=false;$("pair").hidden=true;
+ $("movie").currentTime=0;$("movie").play();
+};
+$("compare").onclick=()=>{
+ playing=false;$("movie").pause();$("movie").hidden=true;$("pair").hidden=false;
+ $("compare").setAttribute("aria-pressed","true");$("play").setAttribute("aria-pressed","false");select(current);
+};
+$("movie").ontimeupdate=()=>{
+ if(!playing)return;
+ const n=Math.round($("movie").currentTime*30);
+ let i=0;
+ while(i+1<takes.length && n>=takes[i+1][0])i++;
+ mark(i);$("clock").textContent=$("movie").currentTime.toFixed(2)+" / 30.00 s";
+};
+$("prev").onclick=()=>gripping?gripFrame(-1):select(current-1);
+$("next").onclick=()=>gripping?gripFrame(1):select(current+1);
+$("full").onclick=()=>document.fullscreenElement?document.exitFullscreen():$("stage").requestFullscreen();
+select(current);
+</script>
+</body>
+</html>

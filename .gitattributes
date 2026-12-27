@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.uasset binary
+*.umap binary
+*.bin binary
+*.npz binary
+*.wav binary
+*.jpg binary
+*.png binary
+*.hdr binary

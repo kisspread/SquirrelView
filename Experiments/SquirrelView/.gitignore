@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+!Optics/Source/build/
+!Optics/Source/build/**
